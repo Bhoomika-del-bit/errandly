@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+/* Errandly tokens
+   ink      #1E2A78  rubber-stamp blue: brand, links, route line
+   paper    #F3F5F9  cool page background
+   slate    #22262E  body text
+   marigold #F2B33D  "in motion" statuses, used sparingly
+   leaf     #2F8F5B  completed
+   chili    #C2453D  cancelled / errors */
+@theme {
+  --color-ink: #1e2a78;
+  --color-ink-soft: #e4e7f4;
+  --color-paper: #f3f5f9;
+  --color-slate: #22262e;
+  --color-muted: #5d6472;
+  --color-line: #d5d9e2;
+  --color-marigold: #f2b33d;
+  --color-leaf: #2f8f5b;
+  --color-chili: #c2453d;
+
+  --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+  --font-sans: "Atkinson Hyperlegible", system-ui, sans-serif;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-slate);
+  font-family: var(--font-sans);
+  font-size: 17px;
+  line-height: 1.55;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-marigold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

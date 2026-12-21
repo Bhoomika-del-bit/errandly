@@ -1,0 +1,37 @@
+# Local development services.
+#   docker compose up -d db redis     -> only the databases (run the Go API yourself with `go run`)
+#   docker compose up -d --build      -> databases + API in Docker
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_USER: errandly
+      POSTGRES_PASSWORD: errandly
+      POSTGRES_DB: errandly
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U errandly"]
+      interval: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://errandly:errandly@db:5432/errandly?sslmode=disable
+      FRONTEND_URL: http://localhost:3000
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
