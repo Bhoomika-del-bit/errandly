@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { api, ApiError, DEMO_CUSTOMER_ID, type Category, type Details } from "@/lib/api";
+import { api, ApiError, DEMO_CUSTOMER_ID, type AssistResult, type Category, type Details } from "@/lib/api";
 import { AREAS, proofName, tierName } from "@/lib/format";
 import { useCategories } from "@/lib/useCategories";
 import { DynamicFields } from "@/components/DynamicFields";
@@ -22,7 +22,13 @@ function NewTask() {
   const params = useSearchParams();
   const { categories, error } = useCategories();
   const [slug, setSlug] = useState(params.get("category") ?? "");
+  const [prefill, setPrefill] = useState<AssistResult | null>(null);
   const chosen = categories?.find((c) => c.slug === slug);
+
+  function applyAssist(res: AssistResult) {
+    setPrefill(res);
+    setSlug(res.draft.category);
+  }
 
   if (error) return <Notice tone="error">{error}</Notice>;
   if (!categories) return <p className="text-muted">Loading…</p>;
@@ -31,8 +37,10 @@ function NewTask() {
     return (
       <div>
         <h1 className="text-4xl font-extrabold">What do you need done?</h1>
-        <p className="mt-2 text-muted">Pick the kind of errand. The form then asks only what a runner needs to know.</p>
-        <ul className="mt-8 grid gap-4 sm:grid-cols-2">
+        <DescribeBox onResult={applyAssist} />
+        <h2 className="mt-12 text-xl font-bold">Or pick the kind of errand</h2>
+        <p className="mt-1 text-muted">The form then asks only what a runner needs to know.</p>
+        <ul className="mt-6 grid gap-4 sm:grid-cols-2">
           {categories.map((c) => (
             <li key={c.slug}>
               <button
@@ -54,20 +62,104 @@ function NewTask() {
     );
   }
 
-  return <ErrandForm category={chosen} onBack={() => setSlug("")} />;
+  return (
+    <ErrandForm
+      key={chosen.slug}
+      category={chosen}
+      prefill={prefill?.draft.category === chosen.slug ? prefill : null}
+      onBack={() => {
+        setPrefill(null);
+        setSlug("");
+      }}
+    />
+  );
 }
 
-function ErrandForm({ category, onBack }: { category: Category; onBack: () => void }) {
+// Free-text box: the AI assistant picks the category and fills in what it can.
+function DescribeBox({ onResult }: { onResult: (r: AssistResult) => void }) {
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!message.trim()) return;
+    setBusy(true);
+    setError("");
+    setNote("");
+    try {
+      const res = await api.assist(message.trim());
+      if (res.draft.category) onResult(res);
+      else setNote(res.question || "I couldn't tell what kind of errand this is. Pick one below.");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-6 rounded-xl border-2 border-ink bg-white p-5">
+      <label htmlFor="describe" className="font-display text-xl font-bold text-ink">
+        Describe it in your own words
+      </label>
+      <p className="mt-1 text-[15px] text-muted">Errandly picks the right form and fills in what you&apos;ve told it.</p>
+      <textarea
+        id="describe"
+        rows={3}
+        value={message}
+        onChange={(e) => setMessage(e.target.value)}
+        placeholder="My parents land at Pune airport on the 28th at 6:40 am, flight 6E 512. Dad uses a walking stick. Budget ₹600."
+        className="mt-3 w-full rounded-md border border-line bg-paper px-3 py-2"
+      />
+      <div className="mt-3 flex flex-wrap items-center gap-4">
+        <button
+          type="submit"
+          disabled={busy || !message.trim()}
+          className="rounded-md bg-ink px-5 py-2.5 font-bold text-white hover:bg-ink/90 disabled:opacity-60"
+        >
+          {busy ? "Reading your message…" : "Fill the form for me"}
+        </button>
+        {note && <p className="text-[15px] font-bold text-slate">{note}</p>}
+      </div>
+      {error && (
+        <div className="mt-3">
+          <Notice tone="error">{error}</Notice>
+        </div>
+      )}
+    </form>
+  );
+}
+
+function ErrandForm({
+  category,
+  prefill,
+  onBack,
+}: {
+  category: Category;
+  prefill: AssistResult | null;
+  onBack: () => void;
+}) {
   const router = useRouter();
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [area, setArea] = useState(0);
-  const [address, setAddress] = useState("");
-  const [deadline, setDeadline] = useState("");
-  const [budget, setBudget] = useState("300");
-  const [womenOnly, setWomenOnly] = useState(false);
-  const [details, setDetails] = useState<Details>({});
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const d = prefill?.draft;
+  const areaIndex = d ? AREAS.findIndex((a) => a.label === d.area_label) : -1;
+  const [title, setTitle] = useState(d?.title ?? "");
+  const [description, setDescription] = useState(d?.description ?? "");
+  const [area, setArea] = useState(Math.max(areaIndex, 0));
+  const [address, setAddress] = useState(d?.address ?? "");
+  const [deadline, setDeadline] = useState(d?.deadline ?? "");
+  const [budget, setBudget] = useState(d?.budget_rupees != null ? String(d.budget_rupees) : "300");
+  const [womenOnly, setWomenOnly] = useState(d?.women_runner_only ?? false);
+  const [details, setDetails] = useState<Details>(d?.details ?? {});
+  // Fields the assistant couldn't fill start out marked, so they're easy to spot.
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      (prefill?.missing ?? [])
+        .filter((m) => category.fields.some((f) => f.key === m.key))
+        .map((m) => [m.key, "Still needed"]),
+    ),
+  );
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -128,6 +220,15 @@ function ErrandForm({ category, onBack }: { category: Category; onBack: () => vo
       <p className="mt-2 text-muted">
         {tierName[category.min_trust_tier]} can take this. To finish, the runner sends {proofName[category.proof_type]}.
       </p>
+
+      {prefill && (
+        <div className="mt-6 rounded-lg border border-marigold bg-marigold/10 px-4 py-3 text-[15px]">
+          <p className="font-bold">Filled in from your message. Check each answer before you post.</p>
+          {prefill.missing.length > 0 && (
+            <p className="mt-1">Still needed: {prefill.missing.map((m) => m.label).join("; ")}.</p>
+          )}
+        </div>
+      )}
 
       <form onSubmit={submit} className="mt-8 space-y-8" noValidate>
         <section className="space-y-5">

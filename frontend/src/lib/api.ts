@@ -40,6 +40,25 @@ export interface Runner {
 
 export type Details = Record<string, string | number | boolean>;
 
+// What the AI assistant understood from a free-text request.
+export interface AssistResult {
+  draft: {
+    category: string;
+    title: string;
+    description: string;
+    area: string;
+    area_label: string;
+    address: string;
+    deadline: string; // "YYYY-MM-DDTHH:MM" in IST, or ""
+    budget_rupees: number | null;
+    women_runner_only: boolean;
+    details: Details;
+  };
+  missing: { key: string; label: string }[];
+  question: string;
+  ready: boolean;
+}
+
 export interface Task {
   id: string;
   customer_id: string;
@@ -127,6 +146,8 @@ export const api = {
       `/api/tasks/nearby?lat=${lat}&lng=${lng}&radius_km=${radiusKm}${runnerId ? `&runner_id=${runnerId}` : ""}`,
     ),
   listCategories: () => request<Category[]>("/api/categories"),
+  assist: (message: string) =>
+    request<AssistResult>("/api/assist", { method: "POST", body: JSON.stringify({ message }) }),
   listRunners: () => request<Runner[]>("/api/runners"),
   getTask: (id: string) => request<TaskDetail>(`/api/tasks/${id}`),
   createTask: (input: CreateTaskInput) =>

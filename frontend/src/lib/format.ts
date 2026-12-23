@@ -51,11 +51,17 @@ export const when = (iso: string | null) =>
 export const distance = (m?: number) => (m === undefined ? "" : m < 1000 ? `${Math.round(m)} m away` : `${(m / 1000).toFixed(1)} km away`);
 
 // Named spots so the demo works without a map picker yet.
+// Keep in sync with backend/internal/areas/areas.go (the AI assistant picks from that list).
 export const AREAS: { label: string; city: string; lat: number; lng: number }[] = [
   { label: "Koregaon Park, Pune", city: "Pune", lat: 18.5362, lng: 73.8936 },
   { label: "Shivajinagar, Pune", city: "Pune", lat: 18.5308, lng: 73.8475 },
   { label: "Baner, Pune", city: "Pune", lat: 18.559, lng: 73.7868 },
+  { label: "Pune Airport, Lohegaon", city: "Pune", lat: 18.5822, lng: 73.9197 },
+  { label: "Pune Railway Station", city: "Pune", lat: 18.5289, lng: 73.8744 },
   { label: "Indiranagar, Bengaluru", city: "Bengaluru", lat: 12.9784, lng: 77.6408 },
   { label: "Koramangala, Bengaluru", city: "Bengaluru", lat: 12.9352, lng: 77.6245 },
+  { label: "Shantinagar, Bengaluru", city: "Bengaluru", lat: 12.9569, lng: 77.5997 },
+  { label: "Majestic (KSR Station), Bengaluru", city: "Bengaluru", lat: 12.9767, lng: 77.5713 },
+  { label: "Kempegowda Airport, Bengaluru", city: "Bengaluru", lat: 13.1986, lng: 77.7066 },
   { label: "Banjara Hills, Hyderabad", city: "Hyderabad", lat: 17.4126, lng: 78.4482 },
 ];

@@ -8,9 +8,12 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/bhoomikarai/errandly/backend/internal/assistant"
+	"github.com/bhoomikarai/errandly/backend/internal/bot"
 	"github.com/bhoomikarai/errandly/backend/internal/categories"
 	"github.com/bhoomikarai/errandly/backend/internal/config"
 	"github.com/bhoomikarai/errandly/backend/internal/db"
@@ -49,9 +52,29 @@ func main() {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	catStore := categories.NewStore(pool)
+	taskStore := tasks.NewStore(pool)
 	categories.Register(mux, catStore)
 	users.Register(mux, pool)
-	tasks.NewHandler(tasks.NewStore(pool), catStore).Register(mux)
+	tasks.NewHandler(taskStore, catStore).Register(mux)
+
+	// The AI assistant and Telegram bot switch on only when their keys are in backend/.env.
+	var ai *assistant.Assistant
+	if cfg.GeminiAPIKey != "" {
+		ai = assistant.New(assistant.NewGemini(cfg.GeminiAPIKey, cfg.GeminiModel, cfg.GeminiFallbackModels...), catStore)
+		slog.Info("AI assistant on", "model", cfg.GeminiModel, "fallbacks", strings.Join(cfg.GeminiFallbackModels, ","))
+	} else {
+		slog.Info("AI assistant off: add GEMINI_API_KEY to backend/.env to turn it on")
+	}
+	assistant.Register(mux, ai)
+
+	if cfg.TelegramToken != "" && ai != nil {
+		convos := bot.NewPGStore(pool)
+		b := &bot.Bot{Msg: bot.NewClient(cfg.TelegramToken), AI: ai, Convos: convos, Customers: convos,
+			Tasks: taskStore, Cats: catStore, WebURL: cfg.FrontendURL}
+		go b.Run(ctx, bot.NewClient(cfg.TelegramToken))
+	} else if cfg.TelegramToken != "" {
+		slog.Info("Telegram bot off: it needs GEMINI_API_KEY too")
+	}
 
 	handler := httpx.Recoverer(httpx.Logger(httpx.CORS(cfg.FrontendURL, mux)))
 	srv := &http.Server{
@@ -59,7 +82,7 @@ func main() {
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		WriteTimeout:      150 * time.Second, // AI replies can take a while, with retries
 		IdleTimeout:       60 * time.Second,
 	}
 
